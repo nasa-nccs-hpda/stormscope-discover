@@ -4,51 +4,54 @@ version = "0.1.0"
 description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.12"
-# stormscope requires nvidia-physicsnemo>=2.2.2, which requires torch>=2.10.0.
-# The lowest CUDA channel shipping torch>=2.10 is cu126, which needs driver
-# >=560.28.03; this node's driver is 535.104.12 (CUDA 12.2 ceiling, cu121 max).
-# So only stormcast is usable here, pinned to nvidia-physicsnemo==2.0.0 (the
-# last release compatible with torch<2.10).
+# This env targets the grace partition's GH200 nodes: aarch64, driver 620.70.06,
+# CUDA UMD 13.5 ceiling (compute_cap 9.0, same Hopper SM as H100). That's new
+# enough to run StormCastCONUS, which earth2studio's own `stormcast-conus`
+# extra gates on nvidia-physicsnemo>=2.2.0 (for physicsnemo.nn.module.dit_layers,
+# its DiT/SDA-guidance code). nvidia-physicsnemo==2.2.2 (latest 2.2.x) needs
+# torch>=2.10.0 with no upper bound; physicsnemo==2.3.0 jumps that floor to
+# torch>=2.13.0, so we stay on 2.2.2 for a wider torch window.
 #
-# nvidia-physicsnemo==2.0.0 declares warp-lang>=1.5.0 with no upper bound, so
-# uv resolves the newest warp-lang (1.20.0) by default. That release moved
-# `warp.context` (and `wp.context.Device`) into the private `warp._src`
-# package; physicsnemo 2.0.0's radius_search _warp_impl.py still imports the
-# old public path eagerly at module-import time (no `from __future__ import
-# annotations`), so importing earth2studio.models.px (which pulls in
-# physicsnemo's corrdiff/diffusion chain) fails with
-# `AttributeError: module 'warp' has no attribute 'context'`. Pin to
-# warp-lang==1.12.0 (contemporary with physicsnemo 2.0.0's March 2026
-# release), which still exposes warp.context (deprecated but present).
+# torch is pinned to 2.13.0 on the cu130 channel: it's the newest torch with
+# aarch64 wheels on a CUDA13 channel, it satisfies physicsnemo 2.2.2's
+# torch>=2.10.0, and it matches the torch+CUDA build tag that NVIDIA's natten
+# wheel index (whl.natten.org) actually ships for aarch64
+# (natten==0.21.7+torch2130cu130). natten is required by the stormcast-conus
+# extra and has no prebuilt wheels on PyPI (sdist only), so pulling the
+# prebuilt wheel from NVIDIA's index avoids a from-source CUDA build.
+#
+# The old warp-lang==1.12.0 pin is gone: that workaround was for a
+# `warp.context` AttributeError in physicsnemo 2.0.0's radius_search
+# _warp_impl.py (eagerly importing a path later moved to warp._src).
+# Checked physicsnemo's source at tag v2.2.2 -- that module now does a plain
+# `import warp as wp` with no eager access to the removed path, so warp-lang
+# can resolve freely (physicsnemo 2.2.2 declares warp-lang>=1.14.0).
+#
+# The old cupy-cuda12x/rmm-cu12 override is also gone: earth2studio@1.0.0's
+# own hardcoded cupy-cuda13x/rmm-cu13 deps need a CUDA13-capable driver, which
+# this node has (confirmed both ship aarch64 wheels for cp312). Verify they
+# actually import during the smoke test before assuming this holds.
 dependencies = [
-    "earth2studio[stormcast]",
-    "torch==2.5.1",
-    "nvidia-physicsnemo==2.0.0",
-    "warp-lang==1.12.0",
-    # earth2studio@1.0.0 hardcodes "cupy-cuda13x" and "rmm-cu13" with no
-    # platform marker, which ship CUDA 13 runtimes incompatible with this
-    # node's driver (535.104.12, CUDA 12.2 ceiling) -- fail at import time
-    # with cudaErrorInsufficientDriver. Force the cu12x builds instead via
-    # the overrides below.
-    "cupy-cuda12x==14.2.0",
-    "rmm-cu12==26.12.0",
+    "earth2studio[stormcast-conus]",
+    "torch==2.13.0",
+    "nvidia-physicsnemo==2.2.2",
+    "natten==0.21.7+torch2130cu130",
 ]
 
 [tool.uv.sources]
 earth2studio = { git = "https://github.com/NVIDIA/earth2studio.git", tag = "1.0.0" }
-torch = { index = "pytorch-cu121" }
+torch = { index = "pytorch-cu130" }
 
 [[tool.uv.index]]
-name = "pytorch-cu121"
-url = "https://download.pytorch.org/whl/cu121"
+name = "pytorch-cu130"
+url = "https://download.pytorch.org/whl/cu130"
 explicit = true
 
 [tool.uv]
-environments = ["python_full_version >= '3.12' and python_full_version < '3.13' and sys_platform == 'linux' and platform_machine == 'x86_64'"]
-override-dependencies = [
-    "cupy-cuda13x; python_version < '0'",
-    "rmm-cu13; python_version < '0'",
-]
+environments = ["python_full_version >= '3.12' and python_full_version < '3.13' and sys_platform == 'linux' and platform_machine == 'aarch64' and platform_python_implementation == 'CPython'"]
+# whl.natten.org is a flat GitHub-Pages wheel listing (not a PEP503 index),
+# so it has to go through find-links rather than [[tool.uv.index]].
+find-links = ["https://whl.natten.org"]
 # uv cache and this venv live on different filesystems; hardlinking silently
 # produces truncated .so files (e.g. libcudnn) without copy mode.
 link-mode = "copy"

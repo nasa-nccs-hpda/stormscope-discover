@@ -133,3 +133,7 @@ dmypy.json
 
 # SLURM batch logs (runtime output, not source)
 stormscope/model/logs/
+
+# Files set aside during the stormcast-prism cleanup -- not part of the
+# dedicated StormCastCONUS pipeline, kept on disk for reference only.
+/backup/

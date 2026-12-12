@@ -3,7 +3,8 @@ import numpy as np
 import pandas as pd
 
 from earth2studio.data import HRRR, GFS_FX
-from earth2studio.models.px import StormCast
+from earth2studio.grids import resolve_grid
+from earth2studio.models.px import StormCastCONUS
 
 os.makedirs("data", exist_ok=True)
 
@@ -12,33 +13,36 @@ dates = np.arange("2025-05-01", "2025-06-01", dtype="datetime64[D]").astype(
 )
 
 # --------------------------------------------------
-# 1. Get StormCast-required HRRR input variables
+# 1. Get StormCastCONUS-required HRRR input variables
 # --------------------------------------------------
+# Derived from the real checkpoint (not the module's VARIABLES constant) so
+# staged files always match whatever load_model() actually expects -- this is
+# also what normalizes the legacy "mslp" alias to "msl".
 
-package = StormCast.load_default_package()
-model = StormCast.load_model(package)
+package = StormCastCONUS.load_default_package()
+model = StormCastCONUS.load_model(package)
 
 hrrr_variables = np.array(model.input_coords()["variable"])
 
-print("StormCast HRRR input variables:")
+print("StormCastCONUS HRRR input variables:")
 print(hrrr_variables)
 
-# GFS conditioning variables StormCast expects.
-gfs_variables = np.array([
-    "u10m", "v10m", "t2m", "tcwv", "sp", "msl",
-    "u1000", "u850", "u500", "u250",
-    "v1000", "v850", "v500", "v250",
-    "z1000", "z850", "z500", "z250",
-    "t1000", "t850", "t500", "t250",
-    "q1000", "q850", "q500", "q250",
-])
+# GFS conditioning variables StormCastCONUS expects.
+gfs_variables = np.array(model.conditioning_variables)
 
-# StormCast's forcing is consumed at each step's own valid time; stage lead
-# 0-24h (25 values) so a 24-step rollout's conditioning is fully covered.
+# StormCastCONUS's forcing is consumed at each step's own valid time; stage
+# lead 0-24h (25 values) so a 24-step rollout's conditioning is fully covered.
 lead_time = np.arange(0, 25, dtype="timedelta64[h]")
 
 hrrr = HRRR(source="aws", cache=True, verbose=True)
 gfs = GFS_FX(source="aws", cache=True, verbose=True)
+
+# HRRR()'s own lat/lon are reprojected from y/x and differ from the
+# canonical "hrrr" grid registry by ~1e-14 -- an exact match is required at
+# inference time (StormCastCONUS validates against the registry's lat/lon),
+# so overwrite with the registry's values. Pure metadata fix; same y/x grid,
+# same data.
+canonical_coords = resolve_grid("hrrr").coords()
 
 for time in dates:
     time = np.array([time])
@@ -51,6 +55,10 @@ for time in dates:
     # 2. Stage HRRR initial condition
     # --------------------------------------------------
     da_hrrr = hrrr(time, hrrr_variables)
+    da_hrrr = da_hrrr.assign_coords(
+        lat=(("y", "x"), np.asarray(canonical_coords["lat"])),
+        lon=(("y", "x"), np.asarray(canonical_coords["lon"])),
+    )
     da_hrrr.name = "fields"
     da_hrrr.astype("float32").to_netcdf(hrrr_file)
 
