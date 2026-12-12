@@ -1,0 +1,54 @@
+[project]
+name = "sc-gpu"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.12"
+# stormscope requires nvidia-physicsnemo>=2.2.2, which requires torch>=2.10.0.
+# The lowest CUDA channel shipping torch>=2.10 is cu126, which needs driver
+# >=560.28.03; this node's driver is 535.104.12 (CUDA 12.2 ceiling, cu121 max).
+# So only stormcast is usable here, pinned to nvidia-physicsnemo==2.0.0 (the
+# last release compatible with torch<2.10).
+#
+# nvidia-physicsnemo==2.0.0 declares warp-lang>=1.5.0 with no upper bound, so
+# uv resolves the newest warp-lang (1.20.0) by default. That release moved
+# `warp.context` (and `wp.context.Device`) into the private `warp._src`
+# package; physicsnemo 2.0.0's radius_search _warp_impl.py still imports the
+# old public path eagerly at module-import time (no `from __future__ import
+# annotations`), so importing earth2studio.models.px (which pulls in
+# physicsnemo's corrdiff/diffusion chain) fails with
+# `AttributeError: module 'warp' has no attribute 'context'`. Pin to
+# warp-lang==1.12.0 (contemporary with physicsnemo 2.0.0's March 2026
+# release), which still exposes warp.context (deprecated but present).
+dependencies = [
+    "earth2studio[stormcast]",
+    "torch==2.5.1",
+    "nvidia-physicsnemo==2.0.0",
+    "warp-lang==1.12.0",
+    # earth2studio@1.0.0 hardcodes "cupy-cuda13x" and "rmm-cu13" with no
+    # platform marker, which ship CUDA 13 runtimes incompatible with this
+    # node's driver (535.104.12, CUDA 12.2 ceiling) -- fail at import time
+    # with cudaErrorInsufficientDriver. Force the cu12x builds instead via
+    # the overrides below.
+    "cupy-cuda12x==14.2.0",
+    "rmm-cu12==26.12.0",
+]
+
+[tool.uv.sources]
+earth2studio = { git = "https://github.com/NVIDIA/earth2studio.git", tag = "1.0.0" }
+torch = { index = "pytorch-cu121" }
+
+[[tool.uv.index]]
+name = "pytorch-cu121"
+url = "https://download.pytorch.org/whl/cu121"
+explicit = true
+
+[tool.uv]
+environments = ["python_full_version >= '3.12' and python_full_version < '3.13' and sys_platform == 'linux' and platform_machine == 'x86_64'"]
+override-dependencies = [
+    "cupy-cuda13x; python_version < '0'",
+    "rmm-cu13; python_version < '0'",
+]
+# uv cache and this venv live on different filesystems; hardlinking silently
+# produces truncated .so files (e.g. libcudnn) without copy mode.
+link-mode = "copy"
