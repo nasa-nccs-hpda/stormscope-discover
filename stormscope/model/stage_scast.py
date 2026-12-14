@@ -8,7 +8,7 @@ from earth2studio.models.px import StormCastCONUS
 
 os.makedirs("data", exist_ok=True)
 
-dates = np.arange("2025-05-01", "2025-06-01", dtype="datetime64[D]").astype(
+dates = np.arange("2026-05-01", "2026-06-01", dtype="datetime64[D]").astype(
     "datetime64[ns]"
 )
 

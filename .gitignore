@@ -131,8 +131,18 @@ dmypy.json
 .pyre/
 /venv/
 
-# SLURM batch logs (runtime output, not source)
+# SLURM batch logs (runtime output, not source). sbatch's --output/--error
+# paths are relative to wherever `sbatch` was invoked from, not to the
+# PROJECT_ROOT the script itself cd's into, so this can land at the repo
+# root or (if submitted from inside that directory) under
+# stormscope/model/ -- ignore both.
+/logs/
 stormscope/model/logs/
+
+# Staged HRRR/GFS inputs and StormCastCONUS inference outputs -- large
+# per-run data, not source.
+/data/
+/outputs/
 
 # Files set aside during the stormcast-prism cleanup -- not part of the
 # dedicated StormCastCONUS pipeline, kept on disk for reference only.

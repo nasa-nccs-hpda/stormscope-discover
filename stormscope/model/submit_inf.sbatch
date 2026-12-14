@@ -13,7 +13,7 @@
 # on every node), so no --constraint is needed to pin a node type.
 # Reads only the local files staged by submit_stage.sbatch.
 #
-# One date per array task (--array=0-30, May 2025's 31 dates), %4 capping it
+# One date per array task (--array=0-30, May 2026's 31 dates), %4 capping it
 # to 4 concurrent tasks/GPUs at a time. stormcast_inf.py reads
 # SLURM_ARRAY_TASK_ID to pick its date and exits once that date's output
 # file exists -- no shared state across tasks, so this is safe to run
@@ -39,4 +39,10 @@ export EARTH2STUDIO_CACHE="$PROJECT_ROOT/.e2s_cache"
 # fails with "Exec format error" here, so call the aarch64 build explicitly.
 UV="$HOME/.local/bin-aarch64/uv"
 
-"$UV" run python stormscope/model/stormcast_inf.py
+# --no-sync: every `uv run` otherwise re-verifies/reinstalls the project
+# package into the shared .venv first. With %4 concurrent array tasks, that
+# raced -- one task's reinstall could transiently break a shared library
+# (e.g. libcusparseLt.so.0) another task was mid-import on, killing it
+# before it ever reached the model. The env is already resolved, so skip
+# the sync and just use it as-is.
+"$UV" run --no-sync python stormscope/model/stormcast_inf.py

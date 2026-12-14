@@ -28,4 +28,8 @@ export EARTH2STUDIO_CACHE="$PROJECT_ROOT/.e2s_cache"
 # aarch64 build explicitly.
 UV="$HOME/.local/bin-aarch64/uv"
 
-"$UV" run python stormscope/model/stage_scast.py
+# --no-sync: skip uv's implicit env re-verify/reinstall step and just use
+# the already-resolved .venv as-is. Not racy here (single task), but kept
+# consistent with submit_inf.sbatch, where concurrent array tasks hitting
+# that sync step against the same .venv did race and crash each other.
+"$UV" run --no-sync python stormscope/model/stage_scast.py
